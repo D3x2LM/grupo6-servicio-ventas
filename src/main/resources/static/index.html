@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Panel web del servicio de ventas e IGV - Grupo 6 CERTUS" />
+  <title>Ventas e IGV | Grupo 6 - CERTUS</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2300205b'/%3E%3Ctext x='32' y='43' font-size='28' font-family='Arial' font-weight='bold' fill='%2300b4d8' text-anchor='middle'%3EG6%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">CERTUS</span>
+      <div>
+        <strong data-i18n="titulo">Panel de ventas e IGV</strong>
+        <small id="api-estado" class="estado" data-i18n="conectando">Conectando con la API…</small>
+      </div>
+    </div>
+    <label class="idioma">
+      <span data-i18n="idioma">Idioma</span>
+      <select id="idioma">
+        <option value="es">Español</option>
+        <option value="en">English</option>
+      </select>
+    </label>
+  </header>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button class="tab active" data-tab="igv" type="button" data-i18n="tabIgv">Calcular IGV</button>
+    <button class="tab" data-tab="venta" type="button" data-i18n="tabVenta">Registrar venta</button>
+    <button class="tab" data-tab="ventas" type="button" data-i18n="tabVentas">Ventas</button>
+    <button class="tab" data-tab="usuarios" type="button" data-i18n="tabUsuarios">Usuarios</button>
+  </nav>
+
+  <main>
+    <!-- CALCULAR IGV -->
+    <section id="panel-igv" class="panel card">
+      <h1 data-i18n="tituloIgv">Calcular IGV de varios productos</h1>
+      <p class="muted" data-i18n="ayudaIgv">Agrega los productos y obtén el subtotal, el IGV (18 %) y el total.</p>
+      <form id="form-igv" novalidate>
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th data-i18n="producto">Producto</th>
+              <th data-i18n="cantidad">Cantidad</th>
+              <th data-i18n="precio">Precio unitario (S/)</th>
+              <th><span class="sr-only" data-i18n="acciones">Acciones</span></th>
+            </tr>
+          </thead>
+          <tbody id="filas-igv"></tbody>
+        </table>
+        <div class="acciones">
+          <button type="button" id="agregar-fila" class="btn btn-sec" data-i18n="agregarProducto">+ Agregar producto</button>
+          <button type="submit" class="btn" data-i18n="calcular">Calcular</button>
+        </div>
+      </form>
+      <div id="resultado-igv" class="resultado hidden"></div>
+      <div id="error-igv" class="error hidden" role="alert"></div>
+    </section>
+
+    <!-- REGISTRAR VENTA -->
+    <section id="panel-venta" class="panel card hidden">
+      <h1 data-i18n="tituloVenta">Registrar una venta</h1>
+      <form id="form-venta" class="grid" novalidate>
+        <label><span data-i18n="cliente">Nombre del cliente</span><input id="v-cliente" maxlength="100" required /></label>
+        <label><span data-i18n="ruc">RUC (11 dígitos)</span><input id="v-ruc" inputmode="numeric" maxlength="11" required /></label>
+        <label><span data-i18n="producto">Producto</span><input id="v-producto" maxlength="100" required /></label>
+        <label><span data-i18n="cantidad">Cantidad</span><input id="v-cantidad" type="number" min="1" step="1" value="1" required /></label>
+        <label><span data-i18n="precio">Precio unitario (S/)</span><input id="v-precio" type="number" min="0" step="0.01" required /></label>
+        <div class="acciones full"><button type="submit" class="btn" data-i18n="registrar">Registrar venta</button></div>
+      </form>
+      <div id="resultado-venta" class="resultado hidden"></div>
+      <div id="error-venta" class="error hidden" role="alert"></div>
+    </section>
+
+    <!-- LISTA DE VENTAS -->
+    <section id="panel-ventas" class="panel card hidden">
+      <div class="cabecera">
+        <h1 data-i18n="tituloVentas">Ventas registradas</h1>
+        <button type="button" id="recargar-ventas" class="btn btn-sec" data-i18n="actualizar">Actualizar</button>
+      </div>
+      <div class="scroll">
+        <table class="tabla">
+          <thead>
+            <tr>
+              <th>ID</th><th data-i18n="cliente">Cliente</th><th>RUC</th><th data-i18n="producto">Producto</th>
+              <th data-i18n="cantidad">Cantidad</th><th>Subtotal</th><th>IGV</th><th>Total</th>
+            </tr>
+          </thead>
+          <tbody id="filas-ventas"></tbody>
+        </table>
+      </div>
+      <div id="error-ventas" class="error hidden" role="alert"></div>
+    </section>
+
+    <!-- USUARIOS -->
+    <section id="panel-usuarios" class="panel card hidden">
+      <h1 data-i18n="tituloUsuarios">Usuarios</h1>
+      <form id="form-usuario" class="grid" novalidate>
+        <label><span data-i18n="nombre">Nombre</span><input id="u-nombre" maxlength="60" required /></label>
+        <label><span data-i18n="apellido">Apellido</span><input id="u-apellido" maxlength="60" required /></label>
+        <label><span data-i18n="edad">Edad</span><input id="u-edad" type="number" min="0" max="120" required /></label>
+        <div class="acciones full"><button type="submit" class="btn" data-i18n="registrarUsuario">Registrar usuario</button></div>
+      </form>
+      <div id="error-usuario" class="error hidden" role="alert"></div>
+      <ul id="lista-usuarios" class="lista"></ul>
+    </section>
+  </main>
+
+  <footer class="pie" data-i18n="pie">Grupo 6 · UD Implementación de soluciones para plataformas web · CERTUS</footer>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
