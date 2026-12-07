@@ -1,0 +1,106 @@
+# Pipeline de Integración y Entrega Continua (CI/CD) - Grupo 6
+# Se ejecuta automáticamente en cada push y pull request:
+#   1. Compila el proyecto con Maven (Java 17)
+#   2. Ejecuta las pruebas unitarias y de integración (JUnit 5)
+#   3. Mide la calidad: cobertura de pruebas con JaCoCo
+#   4. Publica el WAR y los reportes como artefactos descargables
+#   5. Solo en la rama main: despliega en Render y verifica que el servicio responda
+
+name: CI/CD - Servicio de ventas e IGV
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integracion:
+    name: Compilar, probar y medir calidad
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar el código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Instalar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      - name: Compilar, ejecutar pruebas y generar reporte de cobertura
+        run: mvn -B clean verify
+
+      - name: Resumen de calidad en la ejecución
+        if: always()
+        run: |
+          echo "## Resultado de las pruebas" >> "$GITHUB_STEP_SUMMARY"
+          total=0; fallidas=0
+          for f in target/surefire-reports/TEST-*.xml; do
+            [ -f "$f" ] || continue
+            t=$(grep -o 'tests="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            e=$(grep -o 'failures="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            r=$(grep -o 'errors="[0-9]*"' "$f" | head -1 | grep -o '[0-9]*')
+            total=$((total + t)); fallidas=$((fallidas + e + r))
+          done
+          echo "- Pruebas ejecutadas: **$total**" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Pruebas fallidas: **$fallidas**" >> "$GITHUB_STEP_SUMMARY"
+          if [ -f target/site/jacoco/jacoco.csv ]; then
+            awk -F, 'NR>1 { falt += $8; cub += $9 } END { if (falt + cub > 0) printf "- Cobertura de líneas (JaCoCo): **%.1f %%**\n", 100 * cub / (falt + cub) }' \
+              target/site/jacoco/jacoco.csv >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Publicar reportes de pruebas y cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-calidad
+          path: |
+            target/surefire-reports/
+            target/site/jacoco/
+          if-no-files-found: ignore
+
+      - name: Publicar el WAR generado
+        uses: actions/upload-artifact@v4
+        with:
+          name: servicio-war
+          path: target/servicio-0.0.1-SNAPSHOT.war
+
+  despliegue:
+    name: Desplegar en Render
+    needs: integracion
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+      APP_URL: ${{ vars.APP_URL }}
+
+    steps:
+      - name: Solicitar el despliegue a Render
+        if: env.RENDER_DEPLOY_HOOK != ''
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK"
+
+      - name: Aviso si falta configurar el despliegue
+        if: env.RENDER_DEPLOY_HOOK == ''
+        run: echo "::warning::Configura el secreto RENDER_DEPLOY_HOOK_URL para desplegar automáticamente."
+
+      - name: Verificar que el servicio desplegado responde
+        if: env.RENDER_DEPLOY_HOOK != '' && env.APP_URL != ''
+        run: |
+          echo "Esperando a que Render publique la nueva versión..."
+          for intento in $(seq 1 30); do
+            if curl -fsS "$APP_URL/api/info" | grep -q '"estado":"UP"'; then
+              echo "Servicio disponible en $APP_URL"
+              echo "### Despliegue verificado: $APP_URL" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::El servicio no respondió a tiempo en $APP_URL"
+          exit 1
